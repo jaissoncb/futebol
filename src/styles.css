@@ -976,6 +976,17 @@ button, summary { touch-action: manipulation; }
   .draw-teams { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
   .repeat-game small { flex-basis: auto; }
 }
+@media (orientation: landscape) and (max-height: 460px) {
+  .app-shell:has(.futebol-welcome) .topbar {
+    min-height: 56px;
+    padding-block: max(4px, env(safe-area-inset-top)) 6px;
+  }
+  .app-shell > .main-content:has(.futebol-welcome) { padding-top: 12px; }
+  .hero-card.futebol-welcome { padding-block: 18px; }
+  .futebol-welcome h1 { max-width: 30ch; font-size: clamp(1.75rem, 4vw, 2.15rem); }
+  .futebol-welcome .hero-copy { max-width: 54ch; margin-block: 10px 14px; }
+  .futebol-welcome .welcome-actions { gap: 8px; }
+}
 
 .pwa-install {
   max-width: 36rem;
