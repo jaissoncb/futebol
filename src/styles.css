@@ -838,7 +838,7 @@ h2 {
 .data-form .draw-player-option { display: flex; align-items: center; gap: 0.75rem; min-height: 48px; cursor: pointer; }
 .draw-player-option input { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
 .draw-player-option span { overflow-wrap: anywhere; }
-.draw-result { display: grid; gap: 1rem; }
+.draw-result { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .draw-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 1rem; }
 .draw-team { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: 1rem; overflow-wrap: anywhere; }
 .draw-team h3 { margin-top: 0; }
@@ -863,6 +863,7 @@ h2 {
 .game-participants { display: grid; gap: 1rem; }
 .team-warning { border-radius: 0.7rem; padding: 0.65rem; background: #fff6dc; color: #755300; font-weight: 700; }
 .result-title { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
+.result-title h3 { overflow-wrap: anywhere; }
 .team-roster { margin-top: 1rem; }
 .team-roster h4 { margin: 0 0 0.45rem; color: var(--green-900); font-size: 0.9rem; }
 .team-roster ul { display: grid; margin: 0; padding: 0; gap: 0.55rem; list-style: none; }
