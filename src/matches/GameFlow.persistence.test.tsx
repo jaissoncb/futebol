@@ -23,20 +23,28 @@ async function save(user: ReturnType<typeof userEvent.setup>) {
 }
 
 it('move por arraste de 5/4/4 para 5/5/3, atualiza métricas, sorteia novamente e salva o ajuste no retry', async () => {
-  const user = userEvent.setup()
+  const control = (name: string) => screen.getByText(name, { selector: 'button', exact: true })
+  const nextControl = (name: string) => screen.findByText(name, { selector: 'button', exact: true })
   const roster = Array.from({ length: 13 }, (_, index) => ({
     ...players[0]!, id: `b0000000-0000-0000-0000-${String(index + 1).padStart(12, '0')}`,
     name: `Atleta ${index + 1}`, nickname: null, skill_rating: 2 + index % 7 * 0.5, is_goalkeeper: index < 3,
   }))
   render(<GameFlow client={client} group={{ ...group, default_players_on_court: 5 }} players={roster} />)
-  await user.selectOptions(screen.getByLabelText('Times'), '3')
-  const region = await result(user)
-  const size = (count: number) => within(region).getAllByRole('article').filter(card => within(card).queryByText(new RegExp(`^${count} jogadores`)))
+  fireEvent.change(screen.getByLabelText('Times'), { target: { value: '3' } })
+  fireEvent.click(control('Selecionar participantes'))
+  fireEvent.click(await nextControl('Selecionar todos'))
+  await screen.findByText('13 jogadores selecionados')
+  fireEvent.click(control('Sortear times'))
+  await screen.findByText('Times sorteados', { selector: 'h2' })
+  const region = screen.getByLabelText('Resultado do sorteio')
+  const size = (count: number) => [...region.querySelectorAll('article')].filter(card =>
+    card.querySelector('.team-card-meta')?.textContent?.startsWith(`${count} jogadores`))
   expect(size(4)).toHaveLength(2)
   expect(size(5)).toHaveLength(1)
   const move = () => {
     const [source, target] = size(4)
-    const player = within(source!).getAllByRole('listitem').find(row => !row.textContent.includes('Goleiro'))!
+    const player = [...source!.querySelectorAll('li[draggable="true"]')].find(row => !row.textContent.includes('Goleiro'))!
+    expect(player).toBeVisible()
     fireEvent.dragStart(player, { dataTransfer: { setData: vi.fn() } })
     fireEvent.drop(target!)
     expect(size(5)).toHaveLength(2)
@@ -44,20 +52,21 @@ it('move por arraste de 5/4/4 para 5/5/3, atualiza métricas, sorteia novamente 
     expect(within(region).getByRole('status')).toHaveTextContent('As métricas foram atualizadas.')
   }
   move()
-  await user.click(within(region).getByRole('button', { name: 'Novo sorteio' }))
-  await user.click(screen.getByRole('button', { name: 'Descartar ajustes e sortear' }))
+  fireEvent.click(control('Novo sorteio'))
+  fireEvent.click(await nextControl('Descartar ajustes e sortear'))
   await screen.findByText(/2 sorteio\(s\) nesta partida/)
   expect(size(4)).toHaveLength(2)
   expect(size(5)).toHaveLength(1)
   move()
   saveMock.mockRejectedValueOnce(new Error('timeout'))
-  await user.click(screen.getByRole('button', { name: 'Salvar e aceitar sorteio' }))
+  fireEvent.click(control('Salvar e aceitar sorteio'))
   await screen.findByRole('alert')
-  await user.click(screen.getByRole('button', { name: 'Tentar salvar novamente' }))
+  fireEvent.click(control('Tentar salvar novamente'))
   await screen.findByText(/Partida salva e sorteio aceito/)
   const [, id, payload] = saveMock.mock.calls[0]!
   expect(saveMock.mock.calls[1]).toEqual([client, id, payload])
   expect(payload.participants).toHaveLength(13)
+  expect(payload.participants.map(player => player.player_id).sort()).toEqual(roster.map(player => player.id).sort())
   expect(payload.teams.map(team => payload.assignments.filter(row => row.team_index === team.team_index).length).sort()).toEqual([3, 5, 5])
   expect(payload.assignments.filter(row => row.assignment_source === 'manual')).toHaveLength(1)
   expect(payload.draw_runs.map(run => run.accepted)).toEqual([false, true])

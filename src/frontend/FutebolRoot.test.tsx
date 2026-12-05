@@ -34,6 +34,12 @@ const foreground = () => fireEvent(document, new Event('visibilitychange'))
 const disconnect = () => fireEvent(window, new Event('offline'))
 const connect = () => fireEvent(window, new Event('online'))
 
+async function openEditor() {
+  await screen.findByRole('heading', { name: 'Quem joga hoje?' })
+  await act(() => vi.dynamicImportSettled())
+  return screen.findByRole('heading', { name: 'Configure a partida' })
+}
+
 function fixture(lifetime = 600) {
   const session = configureKindeSession()
   setActiveStorage(session.memory)
@@ -91,7 +97,7 @@ describe('Futebol session boundary', () => {
 
   it('opens only after /me and workspace verify the same bearer against the configured API', async () => {
     const { calls } = fixture()
-    expect(await screen.findByRole('heading', { name: 'Configure a partida' })).toBeVisible()
+    expect(await openEditor()).toBeVisible()
     expect(calls('/me')).toHaveLength(1)
     expect(calls('/workspace')).toHaveLength(1)
     for (const [url, options] of [...calls('/me'), ...calls('/workspace')]) {
@@ -104,7 +110,7 @@ describe('Futebol session boundary', () => {
 
   it('keeps the same editor and avoids checks on repeated visibility and cached pageshow events', async () => {
     const { request } = fixture()
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     const draft = draftField()
     fireEvent.change(draft, { target: { value: 'Mesmo documento' } })
     request.mockClear()
@@ -124,7 +130,7 @@ describe('Futebol session boundary', () => {
 
   it.each([51_000, 86_400_000])('retains the editor during renewal after %d ms', async (elapsed) => {
     const { request, response, calls } = fixture(60)
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     const draft = draftField()
     fireEvent.change(draft, { target: { value: 'Edição atual' } })
     const now = Date.now()
@@ -150,7 +156,7 @@ describe('Futebol session boundary', () => {
     vi.stubGlobal('indexedDB', new IDBFactory())
     vi.stubGlobal('IDBKeyRange', IDBKeyRange)
     const { request, calls } = fixture()
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     const draft = draftField()
     fireEvent.change(draft, { target: { value: 'Rascunho offline' } })
     await screen.findByText('Rascunho guardado neste dispositivo.')
@@ -170,7 +176,7 @@ describe('Futebol session boundary', () => {
 
   it('keeps a mounted draft across refresh transport failure, offline and revalidation', async () => {
     const { request, response, calls, destroy, session } = fixture()
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     const draft = draftField()
     fireEvent.change(draft, { target: { value: 'Rascunho transitório' } })
     session.memory.setSessionItem(StorageKeys.accessToken, jwt(-1))
@@ -199,7 +205,7 @@ describe('Futebol session boundary', () => {
 
   it('renews an expired token before sending the first API request', async () => {
     const { request, calls, session } = fixture(-1)
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     expect(request.mock.calls.map(([url]) => requestUrl(url).pathname)).toEqual(['/oauth2/token', '/me', '/workspace'])
     const renewed = session.memory.getSessionItem(StorageKeys.accessToken) as string
     expect(calls('/me')[0]?.[1]?.headers).toEqual({ Authorization: `Bearer ${renewed}` })
@@ -207,7 +213,7 @@ describe('Futebol session boundary', () => {
 
   it('limits automatic retries while a transport failure persists online', async () => {
     const { request, calls, session } = fixture()
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     session.memory.setSessionItem(StorageKeys.accessToken, jwt(-1))
     request.mockRejectedValue(new TypeError('Failed to fetch'))
@@ -222,7 +228,7 @@ describe('Futebol session boundary', () => {
 
   it('uses explicit re-entry for an opaque SDK HTTP rejection without repeating the exchange', async () => {
     const { request, calls, destroy, session } = fixture()
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     session.memory.setSessionItem(StorageKeys.accessToken, jwt(-1))
     request.mockResolvedValue(Response.json({ error: 'invalid_grant' }, { status: 400 }))
     foreground()
@@ -248,7 +254,7 @@ describe('Futebol session boundary', () => {
 
   it('checks current membership on resource 403 without ending the session', async () => {
     const { request, response, calls, destroy } = fixture()
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     request.mockImplementation(url => {
       const target = requestUrl(url)
       if (target.pathname.endsWith('/matches')) return Promise.resolve(Response.json({}, { status: 403 }))
@@ -275,7 +281,7 @@ describe('Futebol session boundary', () => {
     vi.stubGlobal('indexedDB', new IDBFactory())
     vi.stubGlobal('IDBKeyRange', IDBKeyRange)
     const { request, response, destroy, calls } = fixture()
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     const draft = draftField()
     fireEvent.change(draft, { target: { value: 'Rascunho confirmado' } })
     await screen.findByText('Rascunho guardado neste dispositivo.')
@@ -292,13 +298,13 @@ describe('Futebol session boundary', () => {
 
     request.mockImplementation(url => Promise.resolve(response(requestUrl(url))))
     await userEvent.setup().click(screen.getByRole('button', { name: 'Tentar novamente' }))
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     expect(draftField()).toHaveValue('Rascunho confirmado')
   })
 
   it('deduplicates foreground, pageshow, reconnect and manual access during an outstanding renewal', async () => {
     const { request, response, calls, session } = fixture()
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     session.memory.setSessionItem(StorageKeys.accessToken, jwt(-1))
     let release!: (response: Response) => void
     const pending = new Promise<Response>(resolve => { release = resolve })
@@ -312,7 +318,7 @@ describe('Futebol session boundary', () => {
     fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }))
     expect(calls('/oauth2/token')).toHaveLength(1)
     await act(async () => { release(response(new URL('/oauth2/token', config.identity.domain))); await pending })
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     expect(calls('/oauth2/token')).toHaveLength(1)
     expect(calls('/me')).toHaveLength(2)
   })
@@ -342,7 +348,7 @@ describe('Futebol session boundary', () => {
       close() { /* disposable channel */ }
     })
     const { request, calls, session, response } = fixture()
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     session.memory.setSessionItem(StorageKeys.accessToken, jwt(-1))
     let release!: (value: Response) => void
     const pending = new Promise<Response>(resolve => { release = resolve })
@@ -360,7 +366,7 @@ describe('Futebol session boundary', () => {
 
   it('discards the previous account when foreground verification returns another internal ID', async () => {
     const { request, calls, response, destroy, session } = fixture()
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     fireEvent.change(draftField(), { target: { value: 'Somente conta anterior' } })
     session.memory.setSessionItem(StorageKeys.accessToken, jwt(-1))
     request.mockImplementation(url => {
@@ -397,7 +403,7 @@ describe('Futebol session boundary', () => {
     vi.stubGlobal('indexedDB', new IDBFactory())
     vi.stubGlobal('IDBKeyRange', IDBKeyRange)
     const { request } = fixture()
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     request.mockClear()
     await invalidateDrafts('dev')
     fireEvent(window, new PageTransitionEvent('pageshow', { persisted: true }))
@@ -410,7 +416,7 @@ describe('Futebol session boundary', () => {
     vi.stubGlobal('IDBKeyRange', IDBKeyRange)
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
     const { request, response } = fixture()
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     fireEvent.change(draftField(), { target: { value: 'Rascunho antes da revogação' } })
     await screen.findByText('Rascunho guardado neste dispositivo.')
     request.mockImplementation(input => {
@@ -423,7 +429,7 @@ describe('Futebol session boundary', () => {
     expect(screen.queryByRole('textbox', { name: /Nome.*opcional/ })).toBeNull()
     request.mockImplementation(input => Promise.resolve(response(requestUrl(input))))
     disconnect(); connect()
-    await screen.findByRole('heading', { name: 'Configure a partida' })
+    await openEditor()
     expect(draftField()).toHaveValue('')
   })
 })

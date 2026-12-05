@@ -29,41 +29,54 @@ const player: service.Player = {
   skill_rating: 3.5, is_goalkeeper: false, preferred_position: null, created_at: '', updated_at: '',
 }
 
+async function matchNameField() {
+  await screen.findByRole('heading', { name: 'Quem joga hoje?' })
+  await act(() => vi.dynamicImportSettled())
+  return screen.findByLabelText(/Nome.*opcional/)
+}
+
 beforeEach(() => {
   sessionStorage.clear()
   vi.resetAllMocks()
   vi.mocked(service.loadGroupWorkspace).mockResolvedValue({ groups: [group], players: [player] })
 })
 
-it('exige EXCLUIR para o grupo exato; cancelar, Escape e fechar não enviam nenhuma escrita', async () => {
-  const user = userEvent.setup()
-  const deleteGroup = vi.fn().mockResolvedValue(undefined)
+async function openGroupDeletion(deleteGroup: () => Promise<void>) {
   render(<GroupDashboard client={{ ...client, deleteGroup }} userId="user" />)
-  await act(() => vi.dynamicImportSettled())
-  await screen.findByLabelText(/Nome.*opcional/)
-  await user.click(await screen.findByRole('button', { name: 'Ajustar grupo' }))
-  const open = () => user.click(screen.getByRole('button', { name: 'Excluir grupo' }))
-  await open()
-  let dialog = screen.getByRole('alertdialog')
+  fireEvent.click(await screen.findByRole('button', { name: 'Ajustar grupo' }))
+  const trigger = screen.getByRole('button', { name: 'Excluir grupo' })
+  expect(trigger).toBeEnabled()
+  trigger.focus()
+  fireEvent.click(trigger)
+  return { trigger, dialog: await screen.findByRole('alertdialog') }
+}
+
+it.each(['Cancelar', 'Escape', 'Fechar'] as const)('encerra a exclusão por %s sem enviar escrita', async (method) => {
+  const deleteGroup = vi.fn().mockResolvedValue(undefined)
+  const { trigger, dialog } = await openGroupDeletion(deleteGroup)
   expect(dialog).toHaveAccessibleDescription(expect.stringContaining('“Quarta”'))
-  expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toHaveFocus()
-  const input = within(dialog).getByLabelText('Digite EXCLUIR')
-  await user.type(input, 'excluir')
+  const cancel = within(dialog).getByRole('button', { name: 'Cancelar' })
+  expect(cancel).toHaveFocus()
+  fireEvent.change(within(dialog).getByLabelText('Digite EXCLUIR'), { target: { value: 'excluir' } })
   expect(within(dialog).getByRole('button', { name: 'Excluir definitivamente' })).toBeDisabled()
-  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  if (method === 'Cancelar') fireEvent.click(cancel)
+  else fireEvent(dialog, new Event(method === 'Escape' ? 'cancel' : 'close', { cancelable: true }))
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Excluir grupo' })).toHaveFocus()
-  await open()
-  dialog = screen.getByRole('alertdialog')
-  await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
-  await open()
-  fireEvent(screen.getByRole('alertdialog'), new Event('close'))
+  expect(trigger).toHaveFocus()
   expect(deleteGroup).not.toHaveBeenCalled()
-  await open()
-  await user.type(screen.getByLabelText('Digite EXCLUIR'), 'EXCLUIR')
-  await user.click(screen.getByRole('button', { name: 'Excluir definitivamente' }))
-  expect(deleteGroup).toHaveBeenCalledExactlyOnceWith(group.id)
+})
+
+it('exige EXCLUIR e envia uma única operação para o grupo exato', async () => {
+  const deleteGroup = vi.fn().mockResolvedValue(undefined)
+  const { dialog } = await openGroupDeletion(deleteGroup)
+  const submit = within(dialog).getByRole('button', { name: 'Excluir definitivamente' })
+  expect(dialog).toHaveAccessibleDescription(expect.stringContaining('“Quarta”'))
+  expect(submit).toBeDisabled()
+  fireEvent.change(within(dialog).getByLabelText('Digite EXCLUIR'), { target: { value: 'EXCLUIR' } })
+  expect(submit).toBeEnabled()
+  fireEvent.click(submit)
   expect(await screen.findByRole('heading', { name: 'Monte a sua pelada.' })).toBeInTheDocument()
+  expect(deleteGroup).toHaveBeenCalledExactlyOnceWith(group.id)
   expect(screen.getByText('Grupo excluído definitivamente.')).toBeInTheDocument()
 })
 
@@ -84,10 +97,15 @@ it('bloqueia mudança de grupo e novo DELETE até verificar um resultado incerto
   const otherPlayer = { ...player, id: 'p2', group_id: other.id, name: 'Bia' }
   vi.mocked(service.loadGroupWorkspace).mockResolvedValue({ groups: [group, other], players: [player, otherPlayer] })
   const view = render(<GroupDashboard client={api} userId="user" />)
-  await user.click(await screen.findByRole('button', { name: 'Ajustar grupo' }))
-  await user.click(screen.getByRole('button', { name: 'Excluir grupo' }))
-  await user.type(screen.getByLabelText('Digite EXCLUIR'), 'EXCLUIR')
-  await user.click(screen.getByRole('button', { name: 'Excluir definitivamente' }))
+  await matchNameField()
+  fireEvent.click(screen.getByRole('button', { name: 'Ajustar grupo' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Excluir grupo' }))
+  fireEvent.change(screen.getByLabelText('Digite EXCLUIR'), { target: { value: 'EXCLUIR' } })
+  const confirm = screen.getByRole('button', { name: 'Excluir definitivamente' })
+  expect(confirm).toBeEnabled()
+  fireEvent.click(confirm)
+  expect(await screen.findByText('Operação do grupo em andamento…')).toBeVisible()
+  expect(deleteGroup).toHaveBeenCalledExactlyOnceWith(group.id)
   expect(screen.getByRole('button', { name: 'Domingo' })).toBeDisabled()
   await act(() => { rejectWrite(new ApiError(0, 'transport')); return Promise.resolve() })
   expect(await screen.findByRole('button', { name: 'Consultar estado do grupo' })).toBeInTheDocument()
@@ -148,9 +166,7 @@ afterEach(() => vi.restoreAllMocks())
 it('criar grupo também permite cancelar a troca e mantém a partida digitada', async () => {
   const user = userEvent.setup()
   const view = render(<GroupDashboard client={client} userId="user" />)
-  // Wait for the real lazy match module before querying its form under parallel load.
-  await act(async () => { await vi.dynamicImportSettled() })
-  await user.type(await screen.findByLabelText(/Nome.*opcional/), 'Continuar aqui')
+  await user.type(await matchNameField(), 'Continuar aqui')
   await user.click(screen.getByRole('button', { name: 'Novo grupo' }))
   await user.type(screen.getByLabelText('Nome', { exact: true }), 'Novo destino')
   vi.mocked(service.createGroup).mockResolvedValue('b')
@@ -168,7 +184,7 @@ it('cancelar logout preserva o rascunho; confirmar encerra e recarga dispara avi
   render(<MemoryRouter><FutebolWorkspace onLogout={onLogout} loggingOut={false} access="active"
     workspace={{ services: client, internalId: 'user', data: { groups: [group], players: [player] } }}
     sessionActions={null} environment="dev" /></MemoryRouter>)
-  await user.type(await screen.findByLabelText(/Nome.*opcional/), 'Não perder')
+  await user.type(await matchNameField(), 'Não perder')
   const unload = new Event('beforeunload', { cancelable: true })
   window.dispatchEvent(unload)
   expect(unload.defaultPrevented).toBe(true)
@@ -205,7 +221,7 @@ it('cancela troca de grupo preservando formulário ainda não enviado, seleção
   const user = userEvent.setup()
   vi.mocked(service.loadGroupWorkspace).mockResolvedValue({ groups: [group, { ...group, id: 'b', name: 'Outro grupo' }], players: [player, { ...player, id: 'p2', name: 'Bia' }] })
   render(<GroupDashboard client={client} userId="user" />)
-  await user.type(await screen.findByLabelText(/Nome.*opcional/), 'Rascunho protegido')
+  await user.type(await matchNameField(), 'Rascunho protegido')
   await user.click(screen.getByRole('button', { name: 'Outro grupo' }))
   await user.click(screen.getByRole('button', { name: 'Continuar editando' }))
   expect(screen.getByLabelText(/Nome.*opcional/)).toHaveValue('Rascunho protegido')
