@@ -2,9 +2,13 @@ import { ConfirmationSuspended } from '../useConfirmation'
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { group, players } from '../matches/test-fixtures'
 import { GameFlow } from './GameFlow'
+import { WhatsAppImportControl } from './WhatsAppImport'
+import { readWhatsAppImages } from './whatsapp-ocr'
+
+vi.mock('./whatsapp-ocr', () => ({ readWhatsAppImages: vi.fn() }))
 
 const roster = [
   { ...players[0]!, name: 'Ana', nickname: null },
@@ -12,11 +16,24 @@ const roster = [
   { ...players[2]!, name: 'Cecília', group_id: 'other-group' },
 ]
 
-function openReview(text: string) {
+function openImport(text: string) {
   fireEvent.click(screen.getByRole('button', { name: 'Ler lista do WhatsApp' }))
   fireEvent.change(screen.getByLabelText('Cole a lista numerada'), { target: { value: text } })
-  fireEvent.click(screen.getByRole('button', { name: 'Revisar lista' }))
   return within(screen.getByRole('dialog'))
+}
+
+function openReview(text: string) {
+  const review = openImport(text)
+  fireEvent.click(review.getByRole('button', { name: 'Revisar lista' }))
+  return review
+}
+
+async function loadImages(review: ReturnType<typeof openImport>, captures: string[]) {
+  vi.mocked(readWhatsAppImages).mockResolvedValueOnce(captures)
+  fireEvent.change(review.getByLabelText('Ou selecione capturas da lista'), {
+    target: { files: captures.map((_, i) => new File(['fixture'], `lista-${i}.png`, { type: 'image/png' })) },
+  })
+  await review.findByText(/imagem\(ns\) processada/)
 }
 
 describe('WhatsApp roster review', () => {
@@ -51,6 +68,44 @@ describe('WhatsApp roster review', () => {
     view.unmount()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
+
+  it('combines pasted and OCR matches, accepts an explicit correction and never adds inactive or unknown IDs', async () => {
+    const active = [
+      { ...roster[0]!, name: 'Ação & Cia' },
+      { ...roster[1]!, name: 'João 7', nickname: null },
+      { ...roster[2]!, name: 'D’Ávila-Filho', nickname: null },
+    ]
+    const inactive = { ...active[0]!, id: 'inactive', name: 'Lu & Cia', active: false }
+    const onApply = vi.fn()
+    render(<WhatsAppImportControl players={[...active, inactive]} selected={[]} busy={false} onApply={onApply} />)
+
+    const review = openImport('1 - Ação & Cia\n2 - Lu & Cia\n3 - Bia / Cris')
+    await loadImages(review, ['O1 - Ação & Cia\n2 - João 7\n3 - Outro nome'])
+    fireEvent.click(review.getByRole('button', { name: 'Revisar lista' }))
+    expect(review.getByRole('textbox', { name: 'Nome 2' })).toHaveValue('Lu & Cia')
+    expect(review.queryByRole('option', { name: 'Lu & Cia' })).not.toBeInTheDocument()
+    fireEvent.change(review.getByLabelText('Jogador para o nome 2'), { target: { value: 'ignore' } })
+    expect(review.getByText('Ignorado')).toBeInTheDocument()
+    fireEvent.change(review.getByRole('textbox', { name: 'Nome 3' }), { target: { value: 'D’Ávila-Filho' } })
+    fireEvent.click(review.getByRole('button', { name: 'Confirmar 3 entrada(s)' }))
+    expect(onApply).toHaveBeenCalledExactlyOnceWith([active[0]!.id, active[2]!.id, active[1]!.id])
+  })
+
+  it.each([
+    ['texto singular', '1 - Ana\n2 -', [], '1 vaga em aberto na lista colada'],
+    ['texto plural', '1 - Ana\n2 -\n3 -', [], '2 vagas em aberto na lista colada'],
+    ['imagem singular', '', ['1 - Ana\n2 -'], '1 vaga em aberto na imagem'],
+    ['imagem plural', '', ['1 - Ana\n2 -\n3 -'], '2 vagas em aberto na imagem'],
+    ['imagens sobrepostas', '', ['1 - Ana\n2 -', '1 - Ana\n2 -\n3 -'], '2 vagas em aberto na imagem com mais vagas'],
+    ['texto e imagens', '1 - Ana\n2 -\n3 -', ['1 - Ana\n2 -'], '2 vagas em aberto na fonte com mais vagas (texto ou imagem)'],
+  ] as const)('names the vacancy source for %s and keeps the existing maximum', async (_, text, captures, expected) => {
+    render(<WhatsAppImportControl players={roster} selected={[]} busy={false} onApply={vi.fn()} />)
+    const review = openImport(text)
+    if (captures.length) await loadImages(review, [...captures])
+    fireEvent.click(review.getByRole('button', { name: 'Revisar lista' }))
+    expect(review.getByText(expected, { exact: false })).toBeVisible()
+  })
+
   it('closes a pending review on suspension and resumes the existing selection', async () => {
     const flow = (suspended: boolean) => <ConfirmationSuspended.Provider value={suspended}>
       <GameFlow group={group} players={roster} />

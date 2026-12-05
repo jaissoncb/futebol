@@ -45,6 +45,41 @@ Min 10 jogadores, Max 15
     })
   })
 
+  it.each([13, 22])('keeps the exact roster IDs in a list of %i players with special names', (count) => {
+    const names = [
+      'Ação & Cia', 'João 7', 'Ana L. Souza', 'Bia (Goleira)', 'D’Ávila-Filho',
+      'Duda / Jr.', 'Beto [A]', '#10', 'Éder de Sá', 'Lucas Müller', 'Iara de Souza',
+      'Caio Alves', 'Joana Diniz', 'Rui Dias', 'Gil Tavares', 'Davi Lima',
+      'José da Luz', 'Lara Melo', 'Bruno Silva', 'Noé Santos', 'Eva Sá', 'Cris Nunes',
+    ].slice(0, count)
+    const roster = names.map((name, i) => ({ ...players[0]!, id: String(i), name, nickname: null, active: true }))
+    const numbered = names.map((name, i) => `${i + 1} - ${i === 0 ? name.normalize('NFD') : name}`)
+    const pasted = [
+      'Futebol de quinta', 'Horário 20:00', ...numbered, `${count + 1} -`,
+      `${count + 2} - Rua das Flores`, `${count + 3} - Encontro 14:30`,
+      `${count + 4} - https://example.test/contato`, `${count + 5} - contato@example.test`,
+      'Espera', `${count + 6} - Fora da lista`,
+    ].join('\n')
+    const imageText = ['O1. Ação & Cia', ...numbered.slice(1, 4), `${count + 6} - Fora da lista`].join('\n')
+    const parsed = parseWhatsAppCaptures([pasted, imageText], roster)
+    expect(parsed.names).toEqual([names[0]!.normalize('NFD'), ...names.slice(1), ...names.slice(0, 4)])
+    expect(parsed.emptySlots).toBe(1)
+    expect([...new Set(parsed.names.map(name => matchWhatsAppName(name, roster).safeId))]).toEqual(roster.map(player => player.id))
+  })
+
+  it('keeps plausible unknown and ambiguous names for review and excludes inactive exact matches', () => {
+    const roster = [
+      { ...players[0]!, name: 'Rafa', nickname: null, active: true },
+      { ...players[1]!, name: 'Rafa', nickname: null, active: true },
+      { ...players[2]!, name: 'Nina & Cia', nickname: null, active: false },
+    ]
+    const parsed = parseWhatsAppCaptures(['1 - Rafa\n2 - Nina & Cia\n3 - Bia / Cris\n4 - Rua das Flores\n5 - Tarifa R$ 30\n6 - +55 123456789\n7 - Vagas 20:00'], roster)
+    expect(parsed.names).toEqual(['Rafa', 'Nina & Cia', 'Bia / Cris'])
+    expect(matchWhatsAppName('Rafa', roster)).toEqual({ safeId: '', possible: roster.slice(0, 2) })
+    expect(matchWhatsAppName('Nina & Cia', roster)).toEqual({ safeId: '', possible: [] })
+    expect(matchWhatsAppName('Bia / Cris', roster).safeId).toBe('')
+  })
+
   it('uses registered nicknames and leaves spelling variants and ties for review', () => {
     const roster = [
       { ...players[0]!, name: 'Fabiano', nickname: 'Folha Seca' },

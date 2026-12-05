@@ -6,31 +6,44 @@ export function normalizeName(value: string): string {
 
 const waitingHeading = /^(?:(?:lista|fila)\s+de\s+)?espera\b/i
 
-function parseWhatsAppList(text: string) {
+const numberedLine = /^([0-9IlO]{1,3})\s*[-–—.):]\s*(.*)$/u
+const metadataLabel = /^(?:rua|avenida|alameda|estrada|endereço|min|max|local|data|horário|valor|preço)\b/iu
+const contact = /https?:\/\/|www\.|\S+@\S+\.\S+|(?:\d[(). +/-]*){7,}/iu
+const dateTimeOrPrice = /\b(?:\d{1,2}:\d{2}|\d{1,2}[./-]\d{1,2})\b|[€$£]/u
+const reviewableName = /^\p{L}[\p{L}\p{M}\p{N} .,'’&/+()[\]?–—-]*$/u
+
+const withoutFormatting = (value: string) => value.trim().replace(/^[*_~\s]+|[*_~\s]+$/g, '')
+const nameKeys = (player: Player) => [normalizeName(player.name), normalizeName(player.nickname ?? '')]
+
+function parseWhatsAppList(text: string, knownNames: ReadonlySet<string>) {
   const entries: { number: number; name: string }[] = []
   let waitingAfter: number | null = null
   let lastNumber = 0
   let emptySlots = 0
   for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim().replace(/^[*_~]+|[*_~]+$/g, '').trim()
+    const line = withoutFormatting(raw)
     if (waitingHeading.test(line)) { waitingAfter = lastNumber || null; break }
-    const numbered = /^([0-9IlO]{1,3})\s*[-–—.):]\s*(.*)$/u.exec(line)
+    const numbered = numberedLine.exec(raw.trim()) ?? numberedLine.exec(line)
     if (!numbered) continue
     const number = Number(numbered[1]?.replace(/[Il]/g, '1').replace(/O/g, '0'))
-    const name = (numbered[2] ?? '').replace(/^[*_~\s]+|[*_~\s]+$/g, '')
-    if (waitingHeading.test(name)) { waitingAfter = lastNumber || null; break }
+    const label = (numbered[2] ?? '').trim()
+    const unformatted = withoutFormatting(label)
+    const name = knownNames.has(normalizeName(label)) ? label : unformatted
+    if (waitingHeading.test(unformatted)) { waitingAfter = lastNumber || null; break }
     lastNumber = Math.max(lastNumber, number)
     if (!name) { emptySlots++; continue }
-    if (name.length > 100 ||
-        !/^\p{L}[\p{L}\p{M} .'’-]*$/u.test(name) ||
-        /^(?:rua|avenida|alameda|estrada|endereço|min|max|local|data|horário|valor|preço)\b/i.test(name)) continue
+    if (name.length > 100 || metadataLabel.test(unformatted) || contact.test(name)) continue
+    // The roster can confirm a registered name with unusual punctuation. Other
+    // plausible numbered labels reach review without getting a selected ID.
+    if (!knownNames.has(normalizeName(name)) && (!reviewableName.test(name) || dateTimeOrPrice.test(name))) continue
     entries.push({ number, name })
   }
   return { entries, emptySlots, waitingAfter }
 }
 
-export function parseWhatsAppCaptures(sources: string[]) {
-  const lists = sources.map(parseWhatsAppList)
+export function parseWhatsAppCaptures(sources: string[], players: Player[] = []) {
+  const knownNames = new Set(players.filter(player => player.active).flatMap(nameKeys).filter(Boolean))
+  const lists = sources.map(source => parseWhatsAppList(source, knownNames))
   const lastRegularNumber = Math.min(...lists.flatMap(({ waitingAfter }) => waitingAfter === null ? [] : [waitingAfter]))
   const names = lists.flatMap(({ entries }) => entries
     .filter(({ number }) => number <= lastRegularNumber)
@@ -49,10 +62,10 @@ function oneEditApart(a: string, b: string) {
 export function matchWhatsAppName(name: string, players: Player[]) {
   const normalized = normalizeName(name)
   if (!normalized) return { safeId: '', possible: [] }
-  const keys = (player: Player) => [normalizeName(player.name), normalizeName(player.nickname ?? '')]
-  const exact = players.filter((player) => keys(player).includes(normalized))
+  const active = players.filter(player => player.active)
+  const exact = active.filter(player => nameKeys(player).includes(normalized))
   if (exact.length === 1 && exact[0]) return { safeId: exact[0].id, possible: [] }
-  const possible = exact.length > 1 ? exact : players.filter((player) =>
-    keys(player).some((key) => key.split(' ').includes(normalized) || oneEditApart(key, normalized)))
+  const possible = exact.length > 1 ? exact : active.filter(player =>
+    nameKeys(player).some(key => key.split(' ').includes(normalized) || oneEditApart(key, normalized)))
   return { safeId: '', possible }
 }

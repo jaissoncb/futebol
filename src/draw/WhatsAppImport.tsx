@@ -9,6 +9,12 @@ function label(player: Player) {
   return player.nickname ? `${player.name} (${player.nickname})` : player.name
 }
 
+function vacancyOrigin(hasText: boolean, imageCount: number) {
+  if (!imageCount) return 'na lista colada'
+  if (hasText) return 'na fonte com mais vagas (texto ou imagem)'
+  return imageCount === 1 ? 'na imagem' : 'na imagem com mais vagas'
+}
+
 type ImportProps = {
   players: Player[]
   selected: string[]
@@ -44,6 +50,7 @@ function WhatsAppImport({ players, selected, onApply, onClose }: {
   const [emptySlots, setEmptySlots] = useState(0)
   const [reading, setReading] = useState(false)
   const [notice, setNotice] = useState('')
+  const activePlayers = players.filter(player => player.active)
   useLayoutEffect(() => {
     const element = dialog.current
     if (!element) return
@@ -79,7 +86,7 @@ function WhatsAppImport({ players, selected, onApply, onClose }: {
   }
 
   function review() {
-    const list = parseWhatsAppCaptures([text, ...captures])
+    const list = parseWhatsAppCaptures([text, ...captures], activePlayers)
     if (!list.names.length) {
       setNotice('Nenhum nome encontrado. Use uma lista numerada, como “1 - Ana”.')
       return
@@ -94,13 +101,13 @@ function WhatsAppImport({ players, selected, onApply, onClose }: {
   }
 
   const reviewed = rows?.map((row) => {
-    const match = matchWhatsAppName(row.name, players)
+    const match = matchWhatsAppName(row.name, activePlayers)
     const id = row.choice ?? match.safeId
-    return { row, match, id: players.some((player) => player.id === id) ? id : '' }
+    return { row, match, id: activePlayers.some(player => player.id === id) ? id : '' }
   }) ?? []
   const ids = reviewed.map(({ id }) => id)
   const newIds = [...new Set(ids.filter((id) => id && !selected.includes(id)))]
-  const absent = players.filter((player) => selected.includes(player.id) && !ids.includes(player.id))
+  const absent = activePlayers.filter(player => selected.includes(player.id) && !ids.includes(player.id))
 
   return <dialog ref={dialog} className="whatsapp-import" aria-labelledby="whatsapp-title"
     onCancel={(event) => { event.preventDefault(); onClose() }}>
@@ -119,16 +126,16 @@ function WhatsAppImport({ players, selected, onApply, onClose }: {
       {reading ? <p role="status">Lendo as imagens neste dispositivo…</p> : null}
       <button type="button" className="solid-action" disabled={reading || (!text.trim() && !captures.length)} onClick={review}>Revisar lista</button>
     </div> : <>
-      <p>{rows.length} nomes · {emptySlots} vagas em aberto na captura com mais vagas</p>
+      <p>{rows.length} {rows.length === 1 ? 'nome' : 'nomes'} · {emptySlots} {emptySlots === 1 ? 'vaga' : 'vagas'} em aberto {vacancyOrigin(Boolean(text.trim()), captures.length)}</p>
       <p>Convidados precisam estar no elenco ativo. Para incluir um convidado, cadastre-o no elenco ou ignore a linha nesta revisão.</p>
       <ol className="whatsapp-rows">{reviewed.map(({ row, match, id }, index) => {
         const normalized = normalizeName(row.name)
         const duplicate = Boolean(normalized && rows.some((other, i) => i < index && normalizeName(other.name) === normalized)) ||
           Boolean(id && ids.indexOf(id) < index)
         const options = row.query.trim()
-          ? players.filter((player) => normalizeName(label(player)).includes(normalizeName(row.query)))
-          : [...match.possible, ...players.filter((player) => !match.possible.includes(player))]
-        const chosen = players.find((player) => player.id === id)
+          ? activePlayers.filter((player) => normalizeName(label(player)).includes(normalizeName(row.query)))
+          : [...match.possible, ...activePlayers.filter((player) => !match.possible.includes(player))]
+        const chosen = activePlayers.find(player => player.id === id)
         const status = row.choice === '' ? 'Ignorado' : id
           ? (selected.includes(id) ? 'Já selecionado' : 'Entrada') + (row.choice ? ' · Escolha manual' : ' · Correspondência segura')
           : match.possible.length ? 'Correspondência possível' : 'Jogador não encontrado'
