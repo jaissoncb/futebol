@@ -941,6 +941,17 @@ button:disabled, a[aria-disabled="true"] { cursor: not-allowed; }
 .player-adjustments .quiet-action { padding: 8px 10px; border-radius: 10px; background: var(--green-100); }
 .save-draw-actions { display: grid; padding-block: 8px; }
 .save-draw-actions > button { width: 100%; }
+.result-metrics summary {
+  display: list-item;
+  min-height: 44px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: #edf5f1;
+  cursor: pointer;
+  font-weight: 750;
+}
+.result-metrics > p { margin: 8px 0 0; }
+.team-card-body > .team-metrics { margin: 12px 0 0; }
 .history-entry { gap: 5px; margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: #f8fbf9; color: var(--ink); }
 .history-entry > span { color: var(--muted); font-size: .86rem; font-weight: 500; }
 .history-entry > .history-entry-hint { color: var(--green-700); font-size: .8rem; font-weight: 750; }
@@ -954,7 +965,7 @@ button, summary { touch-action: manipulation; }
   .group-summary { flex-wrap: wrap; padding: 16px; gap: 8px; }
   .draw-panel, .match-history, .compact-panel { padding: 16px; border-radius: 18px; }
   .draw-teams { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .save-draw-actions { position: sticky; bottom: 0; z-index: 5; padding: 10px 0 max(10px, env(safe-area-inset-bottom)); background: white; border-top: 1px solid var(--line); }
+  .draw-result :is(button, summary, [tabindex]), .save-draw-actions > button { scroll-margin-block: 86px 16px; }
   .game-flow-actions { gap: 8px; }
   .game-flow-actions > a, .game-flow-actions > button { flex: 1 1 100%; width: 100%; }
   .result-title > .quiet-action { padding: 8px 12px; background: #edf5f1; border-radius: 10px; }

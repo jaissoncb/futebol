@@ -218,12 +218,15 @@ export function GameFlow({ group, players, client = null, onSaved, onAttemptChan
     if (!writer || !await confirm({ title: 'Descartar rascunho?', message: 'A edição desta partida será removida deste dispositivo.', action: 'Descartar rascunho' })) return
     if (await writer.commit(null)) { onDraftChange?.(false); onDiscard?.() }
   }
+  const discardAction = dirty && saveState === 'idle' && onDiscard
+    ? <button className="quiet-action" type="button" disabled={busy} onClick={() => void discard()}>Descartar rascunho</button>
+    : null
   return <section className="panel draw-panel" aria-label="Novo jogo">
     <ConfirmationDialog {...dialogProps} />
     <div className="game-flow-heading"><div><p className="eyebrow">Novo jogo</p><h2 ref={heading} tabIndex={-1}>{step === 'details' ? 'Configure a partida' : step === 'participants' ? 'Quem vai jogar?' : 'Times sorteados'}</h2></div><p className="game-flow-step" aria-label={`Etapa ${step === 'details' ? 1 : step === 'participants' ? 2 : 3} de 3`}>{step === 'details' ? '1 de 3' : step === 'participants' ? '2 de 3' : '3 de 3'}</p></div>
-    <p className="game-flow-note">{saveState === 'saved' ? 'Resultado salvo no histórico do grupo.' : saveState === 'saving' || saveState === 'error' ? 'Conclua esta tentativa ou abandone-a antes de sair desta tela. Confira o histórico se a resposta não chegar.' : 'A partida entra no histórico quando você salvar e aceitar o sorteio.'}</p>
+    {step !== 'result' && <p className="game-flow-note">A partida entra no histórico quando você salvar e aceitar o sorteio.</p>}
     {step === 'details' ? <Details initial={details} onEdit={next => { setDetails(next); setDraftChanged(true) }} onContinue={next => void beginGame(next)} /> : null}
-    {dirty && saveState === 'idle' && onDiscard && <button className="quiet-action" type="button" disabled={busy} onClick={() => void discard()}>Descartar rascunho</button>}
+    {step !== 'result' && discardAction}
     {step === 'participants' ? <Participants busy={busy} config={config} error={error} players={eligible} selected={selectedEligible} rules={rules} rulesNotice={rulesNotice} onRulesChange={changeRules} onBack={() => { setError(null); setStep('details') }} onDraw={() => void draw()} onSelectedChange={ids => void changeParticipants(ids)} /> : null}
     {historyFailed && <div><p className="form-status" role="alert">Não foi possível carregar o histórico. Tente sortear novamente ou desative o histórico para continuar.</p><button type="button" className="quiet-action" disabled={busy || locked} onClick={() => { setConfig({ ...config, avoidRecentRepeats: false }); setDetails({ ...details, avoidRecentRepeats: false }); invalidate(); setStep('participants') }}>Desativar histórico</button></div>}
     {step === 'result' && stale && !locked ? <div role="status"><p>O elenco ou a configuração mudou. Faça um novo sorteio; os sorteios anteriores serão descartados.</p><button className="quiet-action" onClick={() => { invalidate(); setSelected(selectedEligible); setStep('participants') }}>Revisar participantes</button></div> : null}
@@ -231,8 +234,7 @@ export function GameFlow({ group, players, client = null, onSaved, onAttemptChan
       <fieldset className="result-editing" disabled={busy || locked}><legend className="sr-only">Ajustes da escalação</legend>
         <Results config={config} players={resultPlayers} original={result} state={adjustment} rules={rules} busy={busy} locked={locked} error={null} onChange={(next) => { if (!locked) setAdjustment(next) }} onReroll={() => void draw(true)} onEditGame={() => setStep('details')} onEditParticipants={() => setStep('participants')} />
       </fieldset>
-      {historySummary && <p role="status">{historySummary}</p>}
-      <p>{runs.length} sorteio(s) nesta partida. Somente o último será aceito.</p>
+      {(saveState === 'saving' || saveState === 'error') && <p className="game-flow-note">Conclua esta tentativa ou abandone-a antes de sair desta tela. Confira o histórico se a resposta não chegar.</p>}
       {error ? <p className="form-status" role="alert">{error}</p> : null}
       <div className="save-draw-actions">{saveState === 'saved' ? <p className="adjustment-status" role="status">Partida salva e sorteio aceito. Consulte o resultado final no histórico.</p> : <button className="solid-action" type="button" disabled={!client || busy || saveState === 'saving' || reconciliation === 'checking' || reconciliation === 'mismatch' || (requireDurable && !writer)} onClick={() => void save()}>{saveState === 'saving' ? 'Salvando e aceitando…' : saveState === 'error' ? 'Tentar salvar novamente' : 'Salvar e aceitar sorteio'}</button>}</div>
       {reconciliation && saveState === 'error' && <p role="status">{{
@@ -244,6 +246,9 @@ export function GameFlow({ group, players, client = null, onSaved, onAttemptChan
       {writer && reconciliation && reconciliation !== 'checking' && saveState === 'error' && <button className="quiet-action" type="button" onClick={() => { setReconciliation('checking'); setLookup(n => n + 1) }}>Consultar tentativa no histórico</button>}
       {saveState === 'error' && reconciliation !== 'checking' ? <button className="quiet-action" type="button" onClick={() => void abandon()}>Abandonar tentativa e editar</button> : null}
       {saveState === 'saved' && onSaved && frozenAttempt ? <button className="quiet-action" type="button" onClick={() => onSaved(frozenAttempt.id)}>Ver partida salva</button> : null}
+      {discardAction}
+      {historySummary && <p role="status">{historySummary}</p>}
+      <p className="game-flow-note">{runs.length} sorteio(s) nesta partida. Somente o último será aceito.</p>
     </> : null}
   </section>
 }
@@ -360,14 +365,46 @@ function Results({ config, players, original, state, rules, busy, locked, error,
   }
   function dropOnTeam(event: DragEvent<HTMLElement>, teamIndex: number) { event.preventDefault(); if (dragging) apply(movePlayer(state, dragging.teamIndex, dragging.id, teamIndex, drawPlayers)); setDragging(null) }
   function dropOnPlayer(event: DragEvent<HTMLElement>, teamIndex: number, playerId: string) { event.preventDefault(); event.stopPropagation(); if (dragging && (dragging.teamIndex !== teamIndex || dragging.id !== playerId)) apply(swapPlayers(state, dragging.teamIndex, dragging.id, teamIndex, playerId, drawPlayers)); setDragging(null) }
-  return <section aria-label="Resultado do sorteio" aria-live="polite" className="draw-result"><div className="result-title"><div><h3 ref={resultHeading} tabIndex={-1}>{config.name.trim() || 'Jogo sem nome'}</h3><p>{formatDate(config.matchDate)}{config.matchTime ? ` · ${config.matchTime}` : ''} · {config.teamCount} times</p></div><button className="quiet-action" type="button" disabled={busy} onClick={() => { setSelected(null); setDragging(null); onReroll() }}>{busy ? 'Sorteando…' : 'Novo sorteio'}</button></div><p><strong>{mode.label}</strong> · {mode.description}</p>{rules.length > 0 && <p>{rules.length} regra(s) ativa(s). Você pode revisá-las na etapa de participantes.</p>}<p>{adjusted ? 'Ajustado manualmente · ' : ''}Diferença entre médias gerais: {rosterGap.toFixed(2)} · Diferença entre médias dos titulares: {starterGap.toFixed(2)}.</p><p className="game-flow-note">Arraste um jogador sobre outro para trocar os times. No celular ou com teclado, selecione um jogador e use os botões de troca ou de titulares/reservas.</p>{notice?.seed === original.seed ? <p className="adjustment-status" role="status">{notice.message}</p> : null}{error ? <p className="form-status" role="alert">{error}</p> : null}<div className="draw-teams">{state.teams.map((team, index) => <Team key={TEAM_NAMES[index]} team={team} metrics={metrics[index]!} index={index} players={players} selected={selected} onSelect={setSelected} onDrag={setDragging} onDropTeam={dropOnTeam} onDropPlayer={dropOnPlayer} onApply={apply} state={state} drawPlayers={drawPlayers} />)}</div><p className="game-flow-note">Confira a escalação final antes de salvar e aceitar.</p><div className="game-flow-actions"><button className="quiet-action" type="button" onClick={onEditGame}>Editar jogo</button><button className="solid-action" type="button" onClick={onEditParticipants}>Voltar aos participantes</button></div></section>
+  return <section aria-label="Resultado do sorteio" aria-live="polite" className="draw-result">
+    <div className="result-title">
+      <div>
+        <h3 ref={resultHeading} tabIndex={-1}>{config.name.trim() || 'Jogo sem nome'}</h3>
+        <p>{formatDate(config.matchDate)}{config.matchTime ? ` · ${config.matchTime}` : ''} · <strong>{mode.label}</strong></p>
+      </div>
+      <button className="quiet-action" type="button" disabled={busy} onClick={() => { setSelected(null); setDragging(null); onReroll() }}>{busy ? 'Sorteando…' : 'Novo sorteio'}</button>
+    </div>
+    {adjusted && <p className="game-flow-note">Ajustado manualmente</p>}
+    {notice?.seed === original.seed && <p className="adjustment-status" role="status">{notice.message}</p>}
+    {error && <p className="form-status" role="alert">{error}</p>}
+    <div className="draw-teams">
+      {state.teams.map((team, index) => <Team key={TEAM_NAMES[index]} team={team} metrics={metrics[index]!} index={index} players={players} selected={selected} onSelect={setSelected} onDrag={setDragging} onDropTeam={dropOnTeam} onDropPlayer={dropOnPlayer} onApply={apply} state={state} drawPlayers={drawPlayers} />)}
+    </div>
+    {rules.length > 0 && <p className="game-flow-note">{rules.length} regra(s) ativa(s). Você pode revisá-las na etapa de participantes.</p>}
+    <details className="result-metrics">
+      <summary>Detalhes e métricas do sorteio</summary>
+      <p>{mode.description}</p>
+      <p>Diferença entre médias gerais: {rosterGap.toFixed(2)} · Diferença entre médias dos titulares: {starterGap.toFixed(2)}.</p>
+      <p className="game-flow-note">Arraste um jogador sobre outro para trocar os times. No celular ou com teclado, selecione um jogador e use os botões de troca ou de titulares/reservas.</p>
+    </details>
+    <div className="game-flow-actions">
+      <button className="quiet-action" type="button" onClick={onEditGame}>Editar jogo</button>
+      <button className="quiet-action" type="button" onClick={onEditParticipants}>Voltar aos participantes</button>
+    </div>
+  </section>
 }
 
 function Team({ team, metrics, index, players, selected, onSelect, onDrag, onDropTeam, onDropPlayer, onApply, state, drawPlayers }: { team: AdjustmentState['teams'][number]; metrics: ReturnType<typeof teamMetrics>; index: number; players: Player[]; selected: SelectedPlayer; onSelect: (value: SelectedPlayer) => void; onDrag: (value: SelectedPlayer) => void; onDropTeam: (event: DragEvent<HTMLElement>, index: number) => void; onDropPlayer: (event: DragEvent<HTMLElement>, index: number, id: string) => void; onApply: (result: ReturnType<typeof movePlayer>) => void; state: AdjustmentState; drawPlayers: Map<string, DrawPlayer> }) {
   const { court, rosterMean, starterMean, goalkeeperCount, sum } = metrics
   const reserves = team.reserveIds
   const missing = Math.max(0, state.playersOnCourt - team.playerIds.length)
-  return <TeamCard name={`Time ${TEAM_NAMES[index]}`} summary={`${team.playerIds.length} jogadores · Média geral ${rosterMean.toFixed(2)} · Média dos titulares ${starterMean.toFixed(2)} · ${goalkeeperCount} goleiro(s) · ${reserves.length} reserva(s)`} onDragOver={event => event.preventDefault()} onDrop={event => onDropTeam(event, index)}>{selected && selected.teamIndex !== index ? <button className="quiet-action" type="button" onClick={() => onApply(movePlayer(state, selected.teamIndex, selected.id, index, drawPlayers))}>Mover selecionado para este time</button> : null}<p className="game-flow-note">Soma dos níveis: {sum.toFixed(1)}</p>{goalkeeperCount === 0 ? <p className="team-warning">Sem goleiro disponível neste time.</p> : null}{missing > 0 ? <p className="team-warning">{team.playerIds.length}/{state.playersOnCourt} em quadra — precisa de {missing} jogador(es) emprestado(s)</p> : null}<Roster title="Em quadra" ids={court} teamIndex={index} players={players} selected={selected} onSelect={onSelect} onDrag={onDrag} onDropPlayer={onDropPlayer} onApply={onApply} state={state} drawPlayers={drawPlayers} /><Roster title="Reservas" ids={reserves} teamIndex={index} players={players} selected={selected} onSelect={onSelect} onDrag={onDrag} onDropPlayer={onDropPlayer} onApply={onApply} state={state} drawPlayers={drawPlayers} /></TeamCard>
+  return <TeamCard name={`Time ${TEAM_NAMES[index]}`} summary={`${team.playerIds.length} jogadores · ${goalkeeperCount} goleiro(s) · ${reserves.length} reserva(s)`} onDragOver={event => event.preventDefault()} onDrop={event => onDropTeam(event, index)}>
+    {selected && selected.teamIndex !== index && <button className="quiet-action" type="button" onClick={() => onApply(movePlayer(state, selected.teamIndex, selected.id, index, drawPlayers))}>Mover selecionado para este time</button>}
+    {goalkeeperCount === 0 && <p className="team-warning">Sem goleiro disponível neste time.</p>}
+    {missing > 0 && <p className="team-warning">{team.playerIds.length}/{state.playersOnCourt} em quadra — precisa de {missing} jogador(es) emprestado(s)</p>}
+    <Roster title="Em quadra" ids={court} teamIndex={index} players={players} selected={selected} onSelect={onSelect} onDrag={onDrag} onDropPlayer={onDropPlayer} onApply={onApply} state={state} drawPlayers={drawPlayers} />
+    <Roster title="Reservas" ids={reserves} teamIndex={index} players={players} selected={selected} onSelect={onSelect} onDrag={onDrag} onDropPlayer={onDropPlayer} onApply={onApply} state={state} drawPlayers={drawPlayers} />
+    <p className="game-flow-note team-metrics">Média geral {rosterMean.toFixed(2)} · Média dos titulares {starterMean.toFixed(2)} · Soma dos níveis: {sum.toFixed(1)}</p>
+  </TeamCard>
 }
 
 function Roster({ title, ids, teamIndex, players, selected, onSelect, onDrag, onDropPlayer, onApply, state, drawPlayers }: { title: string; ids: string[]; teamIndex: number; players: Player[]; selected: SelectedPlayer; onSelect: (value: SelectedPlayer) => void; onDrag: (value: SelectedPlayer) => void; onDropPlayer: (event: DragEvent<HTMLElement>, index: number, id: string) => void; onApply: (result: ReturnType<typeof movePlayer>) => void; state: AdjustmentState; drawPlayers: Map<string, DrawPlayer> }) {
