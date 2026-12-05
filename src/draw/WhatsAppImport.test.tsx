@@ -69,6 +69,30 @@ describe('WhatsApp roster review', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it.each([13, 22])('shows exceptions before compact matches and retains the edited row for %i players', count => {
+    const active = Array.from({ length: count }, (_, i) => ({ ...roster[0]!, id: 'id-' + i, name: 'Atleta ' + (i + 1), nickname: null }))
+    const onApply = vi.fn()
+    render(<WhatsAppImportControl players={active} selected={[]} busy={false} onApply={onApply} />)
+
+    const review = openReview(active.map((player, i) => `${i + 1}. ${player.name}`)
+      .concat([`${count + 1}. Pessoa não identificada`, `${count + 2}. Atleta 1`]).join('\n'))
+    expect(review.getByRole('heading', { name: 'Revisar participantes' })).toHaveFocus()
+    expect(review.getByText(count + ' jogadores identificados · 1 pendência · 1 linha repetida')).toBeVisible()
+    expect(review.getAllByRole('combobox')).toHaveLength(2)
+    expect(review.getAllByRole('heading', { level: 4 }).map(heading => heading.textContent)).toEqual([
+      'Revisar participantes', 'Linhas para revisar', 'Correspondências iniciais',
+    ])
+    fireEvent.click(review.getByRole('button', { name: 'Editar Atleta 2' }))
+    const editor = review.getByRole('textbox', { name: 'Nome 2' })
+    editor.focus()
+    fireEvent.change(editor, { target: { value: 'Nome em análise' } })
+    expect(editor).toHaveFocus()
+    expect(review.getByText((count - 1) + ' jogadores identificados · 2 pendências · 1 linha repetida')).toBeVisible()
+    fireEvent.change(editor, { target: { value: 'Atleta 2' } })
+    fireEvent.click(review.getByRole('button', { name: `Confirmar ${count} entrada(s)` }))
+    expect(onApply).toHaveBeenCalledExactlyOnceWith(active.map(player => player.id))
+  })
+
   it('combines pasted and OCR matches, accepts an explicit correction and never adds inactive or unknown IDs', async () => {
     const active = [
       { ...roster[0]!, name: 'Ação & Cia' },

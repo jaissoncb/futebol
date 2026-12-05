@@ -1006,4 +1006,23 @@ button, summary { touch-action: manipulation; }
 
 .whatsapp-import::backdrop { background: rgb(0 0 0 / 55%); }
 .whatsapp-import textarea, .whatsapp-import select, .whatsapp-import input { width: 100%; min-width: 0; }
-.whatsapp-rows { display: grid; gap: 1rem; padding-inline-start: 1.5rem; }
+.whatsapp-review[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)));
+}
+.whatsapp-review > h3 { margin: 0 0 0.6rem; }
+.whatsapp-review-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 3px; }
+.whatsapp-review-body h4 { margin: 0.8rem 0 0.35rem; }
+.whatsapp-review-body p { margin: 0.35rem 0; }
+.whatsapp-rows { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.whatsapp-row { min-width: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 12px; }
+.whatsapp-row-summary { display: flex; align-items: center; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; }
+.whatsapp-row-summary > div { min-width: 0; flex: 1 1 11rem; overflow-wrap: anywhere; }
+.whatsapp-row-summary p { color: var(--muted); font-size: 0.875rem; }
+.whatsapp-row .data-form[hidden] { display: none; }
+.whatsapp-review-actions { flex: 0 0 auto; padding-top: 6px; border-top: 1px solid var(--line); }
+.whatsapp-review-actions p { margin: 0 0 4px; font-size: 0.875rem; }
+.whatsapp-review-actions .draw-actions { margin: 0; gap: 4px; }
+.whatsapp-review-actions .solid-action { flex: 1 1 100%; }
