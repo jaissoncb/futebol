@@ -26,7 +26,7 @@ const fixturePlayers = Array.from({ length: 4 }, (_, index) => ({
 const contentTypes = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', webmanifest: 'application/manifest+json' }
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, config.appOrigin).pathname.replace(/^\/$/, '/index.html')
-  if (!/^\/(?:index\.html|sw\.js|workbox-[\w-]+\.js|(?:assets|icons)\/[\w.-]+|favicon\.ico|manifest\.webmanifest)$/.test(path)) return res.writeHead(404).end()
+  if (!/^\/(?:(?:s\/)?index\.html|sw\.js|workbox-[\w-]+\.js|(?:assets|icons)\/[\w.-]+|favicon\.ico|manifest\.webmanifest)$/.test(path)) return res.writeHead(404).end()
   try { res.writeHead(200, { 'Content-Type': contentTypes[path.split('.').at(-1)] ?? 'application/octet-stream' }).end(await readFile('dist-dev' + path)) }
   catch { if (!res.headersSent) res.writeHead(404); res.end() }
 })
@@ -211,7 +211,7 @@ try {
   await login()
   if (deleteFixture) {
     step = 'PWA mobile: rascunho, diálogo, exclusão e segunda aba'
-    await page.evaluate(async () => { await navigator.serviceWorker.ready })
+    await page.waitForFunction(async () => Boolean((await navigator.serviceWorker.getRegistration())?.active), undefined, { timeout: 15_000 })
     const oldTab = await context.newPage()
     await oldTab.goto(localOrigin)
     await login(oldTab)

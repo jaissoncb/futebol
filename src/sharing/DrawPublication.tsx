@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../lib/api/client'
 import type { FutebolDataClient } from '../lib/data-client'
-import type { Disclosure, PublicationAction, PublicationDays, PublicationState } from './contracts'
+import type { Disclosure, PublicationAction, PublicationDays, PublicationState, PublicLineup } from './contracts'
 import { Lineup } from './SharedLineup'
 import { applyDisclosure, drawUrl } from './lineup'
 import { ShareControls } from './ShareControls'
@@ -13,6 +13,17 @@ const fields = [
   ['matchDate', 'Incluir data da partida'],
   ['goalkeepers', 'Identificar goleiros'],
 ] as const
+
+// Early feedback for the same public name fields checked by the server.
+// The server still decides whether it can publish the snapshot.
+function privacyWarnings(preview: PublicLineup) {
+  const looksLikeContact = (name = '') => /@|(?:[0-9][(). +/-]*){7,}/.test(name)
+  return {
+    group: looksLikeContact(preview.groupName),
+    team: preview.teams.some(team => looksLikeContact(team.name)),
+    player: preview.teams.some(team => team.players.some(player => looksLikeContact(player.name))),
+  }
+}
 
 export function DrawPublication({ client, groupId, matchId }: { client: FutebolDataClient; groupId: string; matchId: string }) {
   const [open, setOpen] = useState(false)
@@ -36,6 +47,7 @@ function PublicationPanel({ client, groupId, matchId }: { client: FutebolDataCli
   const [refreshRequired, setRefreshRequired] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const privacyHint = useId()
   const writing = useRef(false)
   useEffect(() => {
     let current = true
@@ -84,6 +96,8 @@ function PublicationPanel({ client, groupId, matchId }: { client: FutebolDataCli
   const optionsChanged = fields.some(([key]) => state.options?.[key] !== options[key])
   const preparing = !publication || optionsChanged || state.changed || replace
   const preview = preparing ? applyDisclosure(state.preview, options) : publication.snapshot
+  const warnings = preparing ? privacyWarnings(preview) : null
+  const invalidPreview = Boolean(warnings?.group || warnings?.team || warnings?.player)
 
   return <section className="publication-panel" aria-label="Publicação do sorteio" aria-busy={busy}>
     <div className="publication-heading"><h3>Publicação do sorteio</h3><strong>{labels[state.status]}</strong></div>
@@ -93,7 +107,8 @@ function PublicationPanel({ client, groupId, matchId }: { client: FutebolDataCli
     <fieldset disabled={busy || refreshRequired} className="publication-fields">
       <legend>Informações a divulgar</legend>
       {fields.map(([key, label]) => <label key={key}>
-        <input type="checkbox" checked={options[key]} onChange={event => setOptions({ ...options, [key]: event.target.checked })} /> {label}
+        <input type="checkbox" checked={options[key]} aria-describedby={key === 'groupName' && warnings?.group ? privacyHint : undefined}
+          onChange={event => { setOptions({ ...options, [key]: event.target.checked }); setError('') }} /> {label}
       </label>)}
       <label className="publication-duration">Validade <select value={days}
         onChange={event => setDays(Number(event.target.value) as PublicationDays)}>
@@ -102,13 +117,18 @@ function PublicationPanel({ client, groupId, matchId }: { client: FutebolDataCli
     </fieldset>
     {preparing && <div className="publication-preview">
       <h4>Prévia da publicação</h4>
+      {invalidPreview && <div className="notice" role="status">
+        {warnings?.group && <p id={privacyHint}>Desmarque “Incluir nome do grupo” para continuar. O nome atual contém texto que pode ser interpretado como contato.</p>}
+        {warnings?.team && <p>Há texto que pode ser interpretado como contato no nome de um time. Use uma escalação com os nomes dos times corrigidos.</p>}
+        {warnings?.player && <p>Há texto que pode ser interpretado como contato no nome de um jogador. Salve um novo sorteio com os nomes de exibição corrigidos.</p>}
+      </div>}
       <Lineup snapshot={preview} headingLevel={5} />
       {publication && !state.changed && <p className="share-note">Ao publicar esta versão, o endereço anterior deixará de funcionar.</p>}
     </div>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {!refreshRequired && <div className="share-actions publication-management">
-      {preparing && <button className="solid-action" disabled={busy} onClick={() => void update(replace && publication ? 'replace' : 'publish')}>Publicar e compartilhar</button>}
+      {preparing && <button className="solid-action" disabled={busy || invalidPreview} onClick={() => void update(replace && publication ? 'replace' : 'publish')}>Publicar e compartilhar</button>}
       {publication && !preparing && <>
         <button className="quiet-action" disabled={busy} onClick={() => void update('renew')}>Estender validade</button>
         <button className="quiet-action" disabled={busy} onClick={() => setReplace(true)}>Substituir endereço</button>

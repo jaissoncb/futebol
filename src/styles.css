@@ -838,7 +838,7 @@ h2 {
 .data-form .draw-player-option { display: flex; align-items: center; gap: 0.75rem; min-height: 48px; cursor: pointer; }
 .draw-player-option input { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
 .draw-player-option span { overflow-wrap: anywhere; }
-.draw-result { display: grid; gap: 1rem; }
+.draw-result { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .draw-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 1rem; }
 .draw-team { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: 1rem; overflow-wrap: anywhere; }
 .draw-team h3 { margin-top: 0; }
@@ -863,6 +863,7 @@ h2 {
 .game-participants { display: grid; gap: 1rem; }
 .team-warning { border-radius: 0.7rem; padding: 0.65rem; background: #fff6dc; color: #755300; font-weight: 700; }
 .result-title { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
+.result-title h3 { overflow-wrap: anywhere; }
 .team-roster { margin-top: 1rem; }
 .team-roster h4 { margin: 0 0 0.45rem; color: var(--green-900); font-size: 0.9rem; }
 .team-roster ul { display: grid; margin: 0; padding: 0; gap: 0.55rem; list-style: none; }
@@ -941,6 +942,17 @@ button:disabled, a[aria-disabled="true"] { cursor: not-allowed; }
 .player-adjustments .quiet-action { padding: 8px 10px; border-radius: 10px; background: var(--green-100); }
 .save-draw-actions { display: grid; padding-block: 8px; }
 .save-draw-actions > button { width: 100%; }
+.result-metrics summary {
+  display: list-item;
+  min-height: 44px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: #edf5f1;
+  cursor: pointer;
+  font-weight: 750;
+}
+.result-metrics > p { margin: 8px 0 0; }
+.team-card-body > .team-metrics { margin: 12px 0 0; }
 .history-entry { gap: 5px; margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: #f8fbf9; color: var(--ink); }
 .history-entry > span { color: var(--muted); font-size: .86rem; font-weight: 500; }
 .history-entry > .history-entry-hint { color: var(--green-700); font-size: .8rem; font-weight: 750; }
@@ -954,7 +966,7 @@ button, summary { touch-action: manipulation; }
   .group-summary { flex-wrap: wrap; padding: 16px; gap: 8px; }
   .draw-panel, .match-history, .compact-panel { padding: 16px; border-radius: 18px; }
   .draw-teams { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .save-draw-actions { position: sticky; bottom: 0; z-index: 5; padding: 10px 0 max(10px, env(safe-area-inset-bottom)); background: white; border-top: 1px solid var(--line); }
+  .draw-result :is(button, summary, [tabindex]), .save-draw-actions > button { scroll-margin-block: 86px 16px; }
   .game-flow-actions { gap: 8px; }
   .game-flow-actions > a, .game-flow-actions > button { flex: 1 1 100%; width: 100%; }
   .result-title > .quiet-action { padding: 8px 12px; background: #edf5f1; border-radius: 10px; }
@@ -964,6 +976,17 @@ button, summary { touch-action: manipulation; }
   .topbar { width: min(100%, 1080px); }
   .draw-teams { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
   .repeat-game small { flex-basis: auto; }
+}
+@media (orientation: landscape) and (max-height: 460px) {
+  .app-shell:has(.futebol-welcome) .topbar {
+    min-height: 56px;
+    padding-block: max(4px, env(safe-area-inset-top)) 6px;
+  }
+  .app-shell > .main-content:has(.futebol-welcome) { padding-top: 12px; }
+  .hero-card.futebol-welcome { padding-block: 18px; }
+  .futebol-welcome h1 { max-width: 30ch; font-size: clamp(1.75rem, 4vw, 2.15rem); }
+  .futebol-welcome .hero-copy { max-width: 54ch; margin-block: 10px 14px; }
+  .futebol-welcome .welcome-actions { gap: 8px; }
 }
 
 .pwa-install {
@@ -1006,4 +1029,23 @@ button, summary { touch-action: manipulation; }
 
 .whatsapp-import::backdrop { background: rgb(0 0 0 / 55%); }
 .whatsapp-import textarea, .whatsapp-import select, .whatsapp-import input { width: 100%; min-width: 0; }
-.whatsapp-rows { display: grid; gap: 1rem; padding-inline-start: 1.5rem; }
+.whatsapp-review[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)));
+}
+.whatsapp-review > h3 { margin: 0 0 0.6rem; }
+.whatsapp-review-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 3px; }
+.whatsapp-review-body h4 { margin: 0.8rem 0 0.35rem; }
+.whatsapp-review-body p { margin: 0.35rem 0; }
+.whatsapp-rows { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.whatsapp-row { min-width: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 12px; }
+.whatsapp-row-summary { display: flex; align-items: center; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; }
+.whatsapp-row-summary > div { min-width: 0; flex: 1 1 11rem; overflow-wrap: anywhere; }
+.whatsapp-row-summary p { color: var(--muted); font-size: 0.875rem; }
+.whatsapp-row .data-form[hidden] { display: none; }
+.whatsapp-review-actions { flex: 0 0 auto; padding-top: 6px; border-top: 1px solid var(--line); }
+.whatsapp-review-actions p { margin: 0 0 4px; font-size: 0.875rem; }
+.whatsapp-review-actions .draw-actions { margin: 0; gap: 4px; }
+.whatsapp-review-actions .solid-action { flex: 1 1 100%; }
