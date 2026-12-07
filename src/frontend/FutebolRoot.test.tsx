@@ -95,6 +95,39 @@ describe('Futebol session boundary', () => {
     expect(destroy).not.toHaveBeenCalled()
   })
 
+  it.each(['first visit', 'reload'] as const)('asks for confirmation on an opaque bootstrap rejection after %s', async (entry) => {
+    if (entry === 'reload') {
+      const { view } = fixture()
+      await openEditor()
+      view.unmount()
+    }
+
+    window.history.replaceState({}, '', '/#/conta')
+    mocks.auth.isAuthenticated = false
+    mocks.auth.isLoading = true
+    const session = configureKindeSession()
+    const request = vi.fn<typeof fetch>()
+    vi.stubGlobal('fetch', request)
+    const view = render(<FutebolRoot config={config} session={session} />)
+    const { callbacks } = mocks.provider.mock.lastCall![0] as {
+      callbacks: { onError: (failure: { error: string; errorDescription: string }) => void }
+    }
+    callbacks.onError({ error: 'ERR_CHECK_AUTH', errorDescription: 'Failed to refresh token' })
+    mocks.auth.isLoading = false
+    view.rerender(<FutebolRoot config={config} session={session} />)
+
+    expect(await screen.findByRole('heading', { name: 'Confirme seu acesso' })).toBeVisible()
+    expect(screen.getByText('Continue com o Sabará ID para acessar o Futebol.')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Continuar com Sabará ID' })).toBeEnabled()
+    expect(screen.queryByText(/Não foi possível renovar a sessão/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Quem joga hoje?' })).not.toBeInTheDocument()
+    expect(window.location.hash).toBe('#/conta')
+    foreground()
+    connect()
+    expect(request).not.toHaveBeenCalled()
+    expect(console.info).toHaveBeenCalledWith('futebol_session', 'reauthenticate')
+  })
+
   it('opens only after /me and workspace verify the same bearer against the configured API', async () => {
     const { calls } = fixture()
     expect(await openEditor()).toBeVisible()

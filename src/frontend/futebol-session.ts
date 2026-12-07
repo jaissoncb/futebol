@@ -13,7 +13,7 @@ type Session = ReturnType<typeof configureKindeSession>
 type Phase = 'opening' | 'anonymous' | 'ready' | 'recovering' | 'unavailable' | 'denied' | 'reauthenticate' | 'ended'
 export type Workspace = { services: FutebolApiServices; internalId: string; data: GroupWorkspaceData; drafts?: DraftAccess | null; draftIssue?: DraftIssue }
 export type WorkspaceAccess = 'active' | 'readonly' | 'blocked'
-type Snapshot = { phase: Phase; workspace: Workspace | null; access: WorkspaceAccess; retainedLayout: boolean }
+type Snapshot = { phase: Phase; workspace: Workspace | null; access: WorkspaceAccess; retainedLayout: boolean; bootstrapRejected: boolean }
 type Renewal = 'transport' | 'missing' | 'unknown'
 const RENEW_EARLY_MS = 10_000
 const RETRY_DELAY_MS = 2_000
@@ -36,7 +36,7 @@ function renewalFailure(error?: string): Renewal {
 }
 
 export function createFutebolSession(config: FutebolFrontendConfiguration, session: Session, initialFailed: boolean) {
-  let snapshot: Snapshot = { phase: initialFailed ? 'ended' : 'opening', workspace: null, access: 'blocked', retainedLayout: false }
+  let snapshot: Snapshot = { phase: initialFailed ? 'ended' : 'opening', workspace: null, access: 'blocked', retainedLayout: false, bootstrapRejected: false }
   let stopped = initialFailed
   let initialized = false
   let sdkAuthenticated = false
@@ -69,10 +69,11 @@ export function createFutebolSession(config: FutebolFrontendConfiguration, sessi
   const log = (event: string) => {
     if (config.environment === 'dev') console.info('futebol_session', event)
   }
-  const publish = (phase: Phase, workspace = snapshot.workspace, access: WorkspaceAccess = phase === 'ready' ? 'active' : 'blocked') => {
-    if (snapshot.phase === phase && workspace === snapshot.workspace && access === snapshot.access) return
+  const publish = (phase: Phase, workspace = snapshot.workspace, access: WorkspaceAccess = phase === 'ready' ? 'active' : 'blocked', bootstrapRejected = false) => {
+    if (snapshot.phase === phase && workspace === snapshot.workspace && access === snapshot.access
+      && bootstrapRejected === snapshot.bootstrapRejected) return
     if (snapshot.phase !== phase) log(phase)
-    snapshot = { phase, workspace, access, retainedLayout: phase !== 'ended' && (workspace !== null || snapshot.retainedLayout) }
+    snapshot = { phase, workspace, access, retainedLayout: phase !== 'ended' && (workspace !== null || snapshot.retainedLayout), bootstrapRejected }
     for (const listener of listeners) listener()
   }
   const suspend = () => {
@@ -306,7 +307,8 @@ export function createFutebolSession(config: FutebolFrontendConfiguration, sessi
         initialized = true
         if (authenticated) requestCheck()
         else if (coldFailure === 'transport') { needsRefresh = true; requestCheck() }
-        else publish(coldFailure === 'unknown' ? 'reauthenticate' : 'anonymous')
+        else if (coldFailure === 'unknown') publish('reauthenticate', null, 'blocked', true)
+        else publish('anonymous')
       }
     },
     startupFailure(failure: string) { if (!initialized) coldFailure = renewalFailure(failure) },
