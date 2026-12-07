@@ -62,7 +62,7 @@ function FutebolHome({ config, controller, logoutLockRef, logoutFailed }: {
   config: FutebolFrontendConfiguration; controller: Controller; logoutLockRef: { current: boolean }; logoutFailed: boolean
 }) {
   const auth = useKindeAuth()
-  const { phase, workspace, access, retainedLayout } = useSyncExternalStore(controller.subscribe, controller.snapshot)
+  const { phase, workspace, access, retainedLayout, bootstrapRejected } = useSyncExternalStore(controller.subscribe, controller.snapshot)
   const [status, setStatus] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const channelName = `futebol-${config.environment}-session`
@@ -114,7 +114,8 @@ function FutebolHome({ config, controller, logoutLockRef, logoutFailed }: {
   }
 
   const loginAvailable = phase === 'anonymous' || phase === 'ended'
-  const notice = phase === 'opening' || phase === 'recovering' ? 'Verificando sua sessão…'
+  const notice = bootstrapRejected ? 'Continue com o Sabará ID para acessar o Futebol.'
+    : phase === 'opening' || phase === 'recovering' ? 'Verificando sua sessão…'
     : phase === 'unavailable' ? 'Sessão temporariamente indisponível. Confira a conexão para continuar.'
     : phase === 'reauthenticate' ? 'Não foi possível renovar a sessão. Entre novamente com o Sabará ID.'
     : phase === 'denied' ? 'Seu acesso ao espaço de trabalho não foi confirmado.'
@@ -124,8 +125,11 @@ function FutebolHome({ config, controller, logoutLockRef, logoutFailed }: {
     ? <button className="secondary-action" onClick={controller.retry}>Tentar novamente</button> : null
   const canReenter = phase === 'reauthenticate' || phase === 'unavailable'
   const reenter = canReenter && !retainedLayout
-    ? <button className="secondary-action" disabled={busy} onClick={() => void login()}>Entrar novamente com Sabará ID</button> : null
+    ? <button className="secondary-action" disabled={busy} onClick={() => void login()}>
+      {bootstrapRejected ? 'Continuar com Sabará ID' : 'Entrar novamente com Sabará ID'}
+    </button> : null
   const actions = notice ? <section className="notice" aria-label="Sessão do Futebol">
+    {bootstrapRejected ? <h2>Confirme seu acesso</h2> : null}
     <p role="status">{notice}</p>{retry}{reenter}
     {logoutFailed ? <p role="alert">A sessão local foi encerrada. Não foi possível confirmar a saída do Sabará ID.</p> : null}
     {status ? <p role="status">{status}</p> : null}
